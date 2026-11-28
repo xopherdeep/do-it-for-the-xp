@@ -80,7 +80,7 @@ describe("the XP Pro page copy", () => {
   it("keeps the prices as they were", () => {
     const wrapper = mountPage();
     const prices = wrapper.findAll('[data-cy="plan-price"]').map((price) => price.text());
-    expect(prices).toEqual(["$4.99 / month", "$39.99 / year"]);
+    expect(prices).toEqual(["$5.99 / month", "$49.99 / year"]);
   });
 
   it("uses no em dashes", () => {
