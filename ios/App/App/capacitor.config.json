@@ -33,6 +33,7 @@
 		"PreferencesPlugin",
 		"SharePlugin",
 		"StatusBarPlugin",
+		"PurchasesPlugin",
 		"CDVPlugin"
 	]
 }

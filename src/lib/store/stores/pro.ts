@@ -11,6 +11,13 @@ import { ProClientError, ProClientErrorCode, ProStatus } from "@/lib/services/pr
 import { keyInactiveMessage, membershipOf } from "@/lib/services/pro/membershipStatus";
 import { ProGate, ProPlanId } from "@/lib/services/pro/proPlans";
 import { DEVICE_LIMIT_MESSAGE, openProUpsell, proToast } from "@/lib/services/pro/proUi";
+import {
+  connectStore,
+  purchaseOffer,
+  restoreStorePurchases,
+  StoreOffer,
+  StorePurchaseResult,
+} from "@/lib/services/pro/storeBilling";
 
 /** Where Stripe sends the parent back, shaped for the router's history mode. */
 const proReturnUrl = (): string =>
@@ -224,7 +231,7 @@ export const useProStore = defineStore("pro", () => {
 
   /**
    * Web: send the browser to Bazaar's Stripe checkout. A native build never opens Bazaar (it forces Stripe test
-   * mode for localhost return URLs); store purchases are not available there yet, so it refuses.
+   * mode for localhost return URLs); it buys through the store instead (purchaseFromStore).
    */
   async function purchase(planId: ProPlanId): Promise<void> {
     if (Capacitor.isNativePlatform()) return;
@@ -235,6 +242,47 @@ export const useProStore = defineStore("pro", () => {
       return_url: proReturnUrl(),
     });
     window.location.assign(`${compassSiteRoot()}/buy/doitforthexp/${planId}?${params.toString()}`);
+  }
+
+  /**
+   * Native: buy through Google Play / the App Store. The store's answer is not trusted on its own: the
+   * RevenueCat webhook reaches Gatekeeper within seconds, and Pro turns on when claim says so.
+   */
+  async function purchaseFromStore(offer: StoreOffer): Promise<void> {
+    await init();
+    loading.value = true;
+    let result: StorePurchaseResult;
+    try {
+      result = await purchaseOffer(familyId.value, offer);
+    } catch {
+      await proToast("The store could not finish that purchase. Nothing was charged.");
+      return;
+    } finally {
+      loading.value = false;
+    }
+    if (result === "cancelled") return;
+    const isUnlocked = await claimWithRetry({ keepClaiming: true });
+    if (isUnlocked) {
+      await proToast("XP Pro unlocked!", "success");
+    } else {
+      await proToast("Purchase received. XP Pro unlocks as soon as the store confirms it.", "success");
+    }
+  }
+
+  /** Native: ask the store for this account's purchases again, then claim (Apple and Google require a Restore). */
+  async function restoreFromStore(): Promise<void> {
+    await init();
+    loading.value = true;
+    try {
+      await restoreStorePurchases(familyId.value);
+    } catch {
+      loading.value = false;
+      await proToast("The store could not restore purchases right now. Try again in a moment.");
+      return;
+    }
+    loading.value = false;
+    const isUnlocked = await claimWithRetry({ timeoutMs: 15000 });
+    await proToast(isUnlocked ? "XP Pro restored!" : "No XP Pro purchase found for this store account.", isUnlocked ? "success" : "warning");
   }
 
   /** Use a key on this device: adopt its family so later checks and store purchases credit the same family. */
@@ -251,6 +299,8 @@ export const useProStore = defineStore("pro", () => {
       }
       await adoptFamily(status.familyId);
       familyId.value = status.familyId;
+      // later store purchases on this device credit the restored family
+      connectStore(status.familyId).catch(() => undefined);
       cacheFrom(status);
       await persist();
       if (isPro.value) {
@@ -299,6 +349,7 @@ export const useProStore = defineStore("pro", () => {
     const isAnotherFamily = id !== familyId.value;
     familyId.value = id;
     if (isAnotherFamily) license.value = null;
+    if (isAnotherFamily) connectStore(id).catch(() => undefined);
     await recheck();
   }
 
@@ -357,6 +408,8 @@ export const useProStore = defineStore("pro", () => {
     recheck,
     claimWithRetry,
     purchase,
+    purchaseFromStore,
+    restoreFromStore,
     restoreWithKey,
     adoptedFamily,
     recover,

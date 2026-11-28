@@ -21,13 +21,13 @@
         <ion-row v-if="!hasLifetime">
           <ion-col size="12">
             <h2 class="section-title">Choose Your Adventure Length</h2>
-            <ion-card v-if="native" class="native-note-card">
+            <ion-card v-if="native && !sellsInStore" class="native-note-card">
               <ion-card-content class="native-note" data-cy="native-coming-soon">
                 Buying XP Pro on this device is coming soon. For now, purchases happen on the web, and nothing is charged here. Already bought XP Pro? Restore with your key in Settings &gt; XP Pro.
               </ion-card-content>
             </ion-card>
           </ion-col>
-          <template v-if="!native">
+          <template v-if="!native || sellsInStore">
             <ion-col size="12" size-md="4" v-for="item in items" :key="item.id">
               <ion-card class="plan-card" :data-cy="`plan-${item.id}`">
                 <ion-card-header>
@@ -72,6 +72,16 @@
 
         <ion-row>
           <ion-col class="restore-col">
+            <ion-button
+              v-if="sellsInStore"
+              fill="clear"
+              class="restore-store"
+              data-cy="restore-store"
+              :disabled="pro.loading"
+              @click="restorePurchases"
+            >
+              Restore purchases
+            </ion-button>
             <router-link class="restore-link" to="/xp-settings/pro" data-cy="restore-link">
               Restore with key / Email me my key
             </router-link>
