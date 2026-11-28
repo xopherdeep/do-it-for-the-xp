@@ -10,6 +10,15 @@ def computedVersionCode = versionParts.size() >= 4
     ? versionParts[0] * 10000000 + versionParts[1] * 100000 + versionParts[2] * 1000 + versionParts[3]
     : 1
 
+// Play upload key: read from a properties file kept OUTSIDE the repo
+// (default ~/.android-keys/doit-upload.properties, or XP_UPLOAD_KEY_PROPS).
+// Keys: storeFile, storePassword, keyAlias, keyPassword. Without it the release stays unsigned.
+def uploadKeyProps = new Properties()
+def uploadKeyFile = file(System.getenv('XP_UPLOAD_KEY_PROPS') ?: "${System.getProperty('user.home')}/.android-keys/doit-upload.properties")
+if (uploadKeyFile.exists()) {
+    uploadKeyFile.withInputStream { uploadKeyProps.load(it) }
+}
+
 android {
 
     packagingOptions {
@@ -20,11 +29,11 @@ android {
             useLegacyPackaging = true
         }
     }
-    namespace "com.forthexp.doit"
-    compileSdk rootProject.ext.compileSdkVersion
+    namespace = "com.forthexp.doit"
+    compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.forthexp.doit"
-        minSdkVersion 21
+        minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode computedVersionCode
         versionName appVersion
@@ -32,20 +41,34 @@ android {
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
     splits {
         abi {
             // One CPU type per phone APK; the universal APK stays for a sideload.
-            enable true
+            // Off for app bundles (AGP 8.13 refuses splits there; Play splits a bundle itself).
+            enable !gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") }
             reset()
             include "arm64-v8a", "armeabi-v7a"
             universalApk true
         }
     }
+    signingConfigs {
+        if (uploadKeyProps['storeFile']) {
+            upload {
+                storeFile file(uploadKeyProps['storeFile'])
+                storePassword uploadKeyProps['storePassword']
+                keyAlias uploadKeyProps['keyAlias']
+                keyPassword uploadKeyProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadKeyProps['storeFile']) {
+                signingConfig signingConfigs.upload
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

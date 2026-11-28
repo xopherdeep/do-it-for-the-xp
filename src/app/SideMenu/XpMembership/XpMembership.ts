@@ -7,6 +7,7 @@ import { useProStore } from "@/lib/store/stores/pro";
 import { fetchPlans, ProPlanInfo } from "@/lib/services/pro/proClient";
 import { PRO_GATE_NAMES, PRO_PLANS, ProGate, ProPlanId } from "@/lib/services/pro/proPlans";
 import { PLAN_TITLES } from "@/lib/services/pro/membershipStatus";
+import { StoreOffer, storeBillingAvailable, storeOffers } from "@/lib/services/pro/storeBilling";
 import debug from "@/lib/utils/debug";
 import ProStatusCard from "./components/ProStatusCard.vue";
 
@@ -37,9 +38,21 @@ export default defineComponent({
   setup() {
     const pro = useProStore();
     const native = Capacitor.isNativePlatform();
+    /** Native with a store key: plans and prices come from Google Play / the App Store. */
+    const sellsInStore = storeBillingAvailable();
     const catalog = ref<Record<ProPlanId, Partial<ProPlanInfo>>>(fallbackPlans());
+    const storeOffersByPlan = ref<Partial<Record<ProPlanId, StoreOffer>>>({});
 
     onMounted(async () => {
+      if (sellsInStore) {
+        try {
+          await pro.init();
+          storeOffersByPlan.value = await storeOffers(pro.familyId);
+        } catch (error) {
+          debug.warn("[XpMembership] could not load the store offering", error);
+        }
+        return;
+      }
       pro.init().catch(() => undefined);
       try {
         catalog.value = await fetchPlans();
@@ -51,7 +64,21 @@ export default defineComponent({
 
     const hasLifetime = computed(() => pro.isPro && pro.plan === "lifetime");
 
-    const items = computed(() =>
+    const storeItems = computed(() =>
+      (["monthly", "yearly", "lifetime"] as ProPlanId[])
+        .filter((id) => storeOffersByPlan.value[id])
+        .map((id) => {
+          const offer = storeOffersByPlan.value[id] as StoreOffer;
+          return {
+            id,
+            title: PLAN_TITLES[id],
+            priceLabel: `${offer.priceLabel}${PER_LABEL[id]}`,
+            trial: id !== "lifetime" && offer.hasTrial,
+          };
+        })
+    );
+
+    const webItems = computed(() =>
       (["monthly", "yearly", "lifetime"] as ProPlanId[])
         .filter((id) => catalog.value[id] && catalog.value[id].on_sale !== false)
         .map((id) => {
@@ -66,7 +93,9 @@ export default defineComponent({
         })
     );
 
-    const perks = (Object.keys(PRO_GATE_NAMES) as ProGate[]).map((gate) => ({
+    const items = computed(() => (sellsInStore ? storeItems.value : webItems.value));
+
+    const perks =(Object.keys(PRO_GATE_NAMES) as ProGate[]).map((gate) => ({
       gate,
       name: PRO_GATE_NAMES[gate],
       text: PERK_TEXT[gate],
@@ -74,9 +103,31 @@ export default defineComponent({
 
     async function buy(id: ProPlanId) {
       play$fx("select");
+      const offer = storeOffersByPlan.value[id];
+      if (sellsInStore && offer) {
+        await pro.purchaseFromStore(offer);
+        return;
+      }
       await pro.purchase(id);
     }
 
-    return { pro, native, hasLifetime, items, perks, buy, checkmarkCircle, ribbonOutline, sparklesOutline };
+    async function restorePurchases() {
+      play$fx("select");
+      await pro.restoreFromStore();
+    }
+
+    return {
+      pro,
+      native,
+      sellsInStore,
+      hasLifetime,
+      items,
+      perks,
+      buy,
+      restorePurchases,
+      checkmarkCircle,
+      ribbonOutline,
+      sparklesOutline,
+    };
   },
 });
