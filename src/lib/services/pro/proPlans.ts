@@ -9,9 +9,9 @@ interface ProPlan {
 }
 
 export const PRO_PLANS: Record<ProPlanId, ProPlan> = {
-  monthly: { price: 4.99, interval: "month", trialDays: 7, storeProductId: "xp_pro_monthly" },
-  yearly: { price: 39.99, interval: "year", trialDays: 7, storeProductId: "xp_pro_yearly" },
-  lifetime: { price: 79, interval: null, trialDays: 0, storeProductId: "xp_pro_lifetime" },
+  monthly: { price: 5.99, interval: "month", trialDays: 7, storeProductId: "xp_pro_monthly" },
+  yearly: { price: 49.99, interval: "year", trialDays: 7, storeProductId: "xp_pro_yearly" },
+  lifetime: { price: 129, interval: null, trialDays: 0, storeProductId: "xp_pro_lifetime" },
 };
 
 /** How a plan reads on the Pro and Account pages. */

@@ -51,6 +51,12 @@ export default defineComponent({
         } catch (error) {
           debug.warn("[XpMembership] could not load the store offering", error);
         }
+        try {
+          // the server decides whether Lifetime is still on sale (it is capped); offline it stays hidden
+          catalog.value = await fetchPlans();
+        } catch (error) {
+          debug.warn("[XpMembership] could not fetch the plan catalog", error);
+        }
         return;
       }
       pro.init().catch(() => undefined);
@@ -66,7 +72,7 @@ export default defineComponent({
 
     const storeItems = computed(() =>
       (["monthly", "yearly", "lifetime"] as ProPlanId[])
-        .filter((id) => storeOffersByPlan.value[id])
+        .filter((id) => storeOffersByPlan.value[id] && catalog.value[id]?.on_sale !== false)
         .map((id) => {
           const offer = storeOffersByPlan.value[id] as StoreOffer;
           return {
